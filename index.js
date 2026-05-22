@@ -96,6 +96,41 @@ const resolveExecutablePath = (operatingSystemPlatform, processId, commandLine) 
 	return extractExecutablePath(commandLine);
 };
 
+const stripCommandPrefix = (commandLine, commandPrefix) => {
+	if (!commandPrefix || !commandLine.startsWith(commandPrefix)) {
+		return;
+	}
+
+	const remainder = commandLine.slice(commandPrefix.length);
+	return remainder === '' || /^\s/.test(remainder) ? remainder.trim() : undefined;
+};
+
+const extractArguments = (commandLine, executablePath) => {
+	if (!commandLine) {
+		return '';
+	}
+
+	const trimmedCommandLine = commandLine.trim();
+
+	if (executablePath) {
+		const executableName = path.basename(executablePath);
+		for (const commandPrefix of [executablePath, `"${executablePath}"`, executableName, `"${executableName}"`]) {
+			const arguments_ = stripCommandPrefix(trimmedCommandLine, commandPrefix);
+			if (arguments_ !== undefined) {
+				return arguments_;
+			}
+		}
+	}
+
+	if (trimmedCommandLine.startsWith('"')) {
+		const closingQuoteIndex = trimmedCommandLine.indexOf('"', 1);
+		return closingQuoteIndex === -1 ? '' : trimmedCommandLine.slice(closingQuoteIndex + 1).trim();
+	}
+
+	const firstSpaceIndex = trimmedCommandLine.search(/\s/);
+	return firstSpaceIndex === -1 ? '' : trimmedCommandLine.slice(firstSpaceIndex + 1).trim();
+};
+
 // Parse and validate numeric field with fallback
 const parseNumericField = (fieldValue, parserFunction = Number.parseInt, defaultValue = 0) => {
 	if (!fieldValue) {
@@ -127,6 +162,7 @@ const parseProcessFields = ({processId, parentProcessId, userId, cpuUsage, memor
 
 	// Resolve executable path from command line
 	const resolvedExecutablePath = resolveExecutablePath(process.platform, parsedProcessId, command);
+	const processArguments = extractArguments(command, resolvedExecutablePath);
 
 	// Derive process name: prefer basename of path, fallback to command name
 	const derivedProcessName = resolvedExecutablePath ? path.basename(resolvedExecutablePath) : (commandName || '');
@@ -140,6 +176,7 @@ const parseProcessFields = ({processId, parentProcessId, userId, cpuUsage, memor
 		name: derivedProcessName,
 		path: resolvedExecutablePath,
 		startTime: makeStartTime(startTimeString),
+		args: processArguments,
 		cmd: command || '',
 	};
 };
